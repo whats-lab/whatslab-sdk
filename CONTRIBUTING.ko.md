@@ -34,7 +34,6 @@ receiver, retarget ← hand.py
 - 모든 입력은 OpenXR 26관절 `(26, 8)` 배열(`HandPose.xr_joints`, 손목 기준)로 들어온다. 새 입력 장치도 이
   형식으로 바꿔서 넣는다.
 - 무거운 선택 의존성(viser, trimesh)은 그것을 쓰는 모듈에서만 import 한다.
-  `whatslab.retarget` 의 GeoRT 경로는 numpy 만으로 import 돼야 한다.
 
 ### 리타게팅 엔진
 
@@ -43,7 +42,7 @@ receiver, retarget ← hand.py
 
 | 엔진이 할 일 | `HandRetargeter` 가 할 일 |
 |---|---|
-| `solve(xr_joints) -> q`, `joint_names`, `joint_limits`, `reset()` | 접두어(`dex:`, `geort:`)로 엔진 선택 |
+| `solve(xr_joints) -> q`, `joint_names`, `joint_limits`, `reset()` | 접두어(`dex:`)로 엔진 선택 |
 | 이번 프레임을 풀 수 없으면 `solve` 가 `None` 을 돌려주고 이유는 `last_failure` 에 | 추적 끊김 시 `reset()`, `solve` 가 `None` 이면 직전 명령 유지 |
 
 엔진마다 입력 전처리(OpenXR 26관절 → 그 엔진의 입력)는 `<엔진>/preprocess.py` 에 둔다. 새 엔진을 넣을 때

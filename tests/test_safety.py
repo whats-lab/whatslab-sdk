@@ -107,7 +107,7 @@ def test_hand_model_passes_measured_dt_to_filter():
             xr[:, 3] = 1.0
             return InputSample(hand=HandPose(xr_joints=xr, tracked=True), tracked=True)
 
-    m = HandModel("geort:orca_right", hand_source=_Source())
+    m = HandModel("dex:orca", hand_source=_Source())
     seen = []
 
     class _Spy:

@@ -258,7 +258,7 @@ def test_connected_ignores_old_device_status(fake_client):
 
 
 def test_hand_model_defaults_to_airglove_with_receiver_kwargs(fake_client):
-    m = HandModel("geort:orca_right", hand_kwargs={"glove_port": 47140, "client_port": 47142})
+    m = HandModel("dex:orca", hand_kwargs={"glove_port": 47140, "client_port": 47142})
     assert isinstance(m.hand_source, AirGloveReceiver)
     m.start()
     c = fake_client.instances[-1]

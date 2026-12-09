@@ -35,13 +35,10 @@ of it** — the SDK gives hand joints relative to the wrist; get the wrist pose 
 
 - One hand input for every source: the OpenXR 26-joint hand (`HandPose.xr_joints`), from the
   AirGlove (through Spine) or from Quest hand tracking (headset browser, WebXR)
-- Two retargeting engines:
-  - DexPilot vector retargeting (numpy port of
-    [dex-retargeting](https://github.com/dexsuite/dex-retargeting), no torch) plus a per-frame
-    posture prior from the human joint angles (`posture_prior`, on by default), 1–2 ms per hand
-    per frame, any robot hand with a URDF
-  - the **GeoRT soft-prompt** network: one forward pass in numpy, about 0.2 ms, one trained
-    model shared by several robot hands
+- DexPilot vector retargeting (numpy port of
+  [dex-retargeting](https://github.com/dexsuite/dex-retargeting), no torch) plus a per-frame
+  posture prior from the human joint angles (`posture_prior`, on by default), 1–2 ms per hand
+  per frame, any robot hand with a URDF
 - Output is `{side: {joint_name: rad}}`, ready to publish; an optional `SafetyFilter` clamps
   position and rate
 - Pure Python, no ROS dependency; strict dependency direction
@@ -123,27 +120,7 @@ repository at the pinned commit.
 | RobotEra XHAND1 Pro U | `dex:robotera_xhand1_pro_u` | `robotera_xhand1_pro_u_{left,right}.yaml` | 5 fingers, 20 actuated |
 | AgiBot OmniHand 2025 | `dex:agibot_omnihand_2025` | `agibot_omnihand_2025_{left,right}.yaml` | 5 fingers, 10 actuated; 6 mimic |
 
-**GeoRT soft prompt** — `geort:<name>`, where `<name>` is a file in `configs/geort/` (a path
-ending in `.yaml` also works). The trained model ships with the package
-(`retarget/geort/assets/geort_prompt.npz`, about 5 MB). The model file is looked up in this order:
-the config's `model:`, then `$WHATSLAB_GEORT_MODEL`, then the bundled file. The model is
-right-handed; a left hand is mirrored onto it.
-
-The keys of both config formats are described in [API.md](docs/API.md).
-
-| Hand | Engine name | URDF in `dexhand-description` |
-|---|---|---|
-| ORCA Hand v2 (right) | `geort:orca_right` | `orca_hand_v2/orca_hand_v2_right.urdf` |
-| ROBOTIS HX5-D20 (right) | `geort:hx5_right` | `robotis_hx5_d20/urdf/hx5_d20_right.urdf` |
-
-The model also holds Allegro and DG-5F-S prompts, trained against URDFs that are not in
-dexhand-description yet.
-
-Training: `whatslab-geort-train` (`pip install '.[train]'`) builds the training data from
-`configs/geort_train/<hand>.yaml` (42 right hands with 5 or 4 fingers) and trains and exports a model
-on any GPU host; see [API.md](docs/API.md). The training code and the bundled model are based on
-[facebookresearch/GeoRT](https://github.com/facebookresearch/GeoRT) (CC BY-NC 4.0) and are for
-**non-commercial use** only. Human hand-motion data is not included.
+The config keys are described in [API.md](docs/API.md).
 
 ## Installation
 
@@ -162,9 +139,8 @@ pip install -e '.[all]'   # editable, for development
 | `webxr` | `websockets`, `cryptography` | Quest hand tracking (headset browser) |
 | `hand` | `dexhand-description` | the DexPilot engine (URDF assets) |
 | `viz` | `viser`, `trimesh`, `pycollada` | robot-hand visualization |
-| `train` | `torch`, `trimesh`, `dexhand-description` | GeoRT model training (`whatslab-geort-train`) |
 
-GeoRT inference (`geort:`) needs only numpy. The DexPilot engine carries its own numpy port of
+The DexPilot engine carries its own numpy port of
 the dex-retargeting optimizer and its own numpy URDF kinematics (`whatslab.kinematics`), so it
 needs neither torch, dex-retargeting nor pinocchio — numpy, scipy (SLSQP) and pyyaml only, which also
 makes it pure Python (Python 3.10–3.14, and Pyodide). numpy has no upper bound. `pin` is a `dev`
@@ -172,7 +148,7 @@ dependency only: the tests check the kinematics against pinocchio when it is ins
 URDFs and meshes come from
 [`dexhand-description`](https://github.com/whats-lab/dexterous-hand-urdf) (pulled in by the
 `hand` extra); point `WHATSLAB_MODELS_ROOT` at another asset tree to override it. Kinematics needs only
-the URDFs; `viz` and GeoRT training download the hand's original meshes once into the user cache
+the URDFs; `viz` downloads the hand's original meshes once into the user cache
 (`dexhand-fetch <hand>` does the same ahead of time, e.g. before going offline).
 
 ## Compatibility
@@ -203,7 +179,7 @@ record the whatslab-ros2 topics with rosbag2.
 ```python
 from whatslab.hand import HandModel
 
-m = HandModel("geort:orca_right", side="right")   # AirGlove → ORCA right hand
+m = HandModel("dex:orca", side="right")   # AirGlove → ORCA right hand
 m.start()
 
 while True:
@@ -224,14 +200,14 @@ Your own hand source: build an `InputSample` and call `HandRetargeter` directly.
 from whatslab.core.types import HandPose, InputSample
 from whatslab.retarget import HandRetargeter
 
-r = HandRetargeter("geort:orca_right", side="right")
+r = HandRetargeter("dex:orca", side="right")
 cmd = r.compute(InputSample(hand=HandPose(xr_joints=xr, tracked=True)))   # xr: (26, 8) OpenXR joints
 cmd.joint_names, cmd.joint_angles
 ```
 
-`HandRetargeter` picks the engine from the prefix (`dex:` → `DexEngine`, `geort:` → `GeortEngine`),
-resets the engine when tracking is lost and holds the last command when an input cannot be solved.
-Both engines expose `solve(xr_joints)` if you want the bare computation.
+`HandRetargeter` picks the engine from the prefix (`dex:` → `DexEngine`), resets the engine when
+tracking is lost and holds the last command when an input cannot be solved.
+`DexEngine` exposes `solve(xr_joints)` if you want the bare computation.
 
 ## Package layout
 
@@ -243,20 +219,18 @@ whatslab/
 │   └── webxr/        WebXRHandReceiver, its websockets server, TLS certificate, headset page
 ├── retarget/
 │   ├── retargeter.py HandRetargeter, Engine protocol
-│   ├── dex/          engine.py DexEngine (DexPilot) · preprocess.py OpenXR → MANO, palm frame, mirroring
-│   └── geort/        engine.py GeortEngine · preprocess.py Kabsch input frame · prompt.py model · bundled npz
-│       └── train/    training CLI (torch, not imported by inference) · GeoRT chamfer + license
+│   └── dex/          engine.py DexEngine (DexPilot) · preprocess.py OpenXR → MANO, palm frame, mirroring
 ├── hand.py           HandModel: receiver → retargeter → optional SafetyFilter
 ├── safety.py         SafetyFilter
 ├── viz/              HandViz, URDFScene (viser)
 ├── paths.py          configs / models roots
-└── configs/          hands/ (DexPilot, 85 files), geort/ (2 files), geort_train/ (42 files)
+└── configs/          hands/ (DexPilot, 85 files)
 ```
 
 ## Examples & tools
 
 ```bash
-python examples/airglove_hand.py --config geort:orca_right               # glove → robot hand, prints q
+python examples/airglove_hand.py --config dex:orca                       # glove → robot hand, prints q
 python examples/airglove_hand.py --config dex:orca --viz                 # with the robot hand in viser
 python tools/bench_hand_retarget.py --help                               # retargeting quality metrics
 ```
@@ -288,9 +262,6 @@ whatslab builds on excellent open-source work:
 [dex-retargeting](https://github.com/dexsuite/dex-retargeting) (DexPilot hand retargeting, MIT —
 the DexPilot engine's optimizer is a numpy port of it; see
 [THIRD_PARTY_LICENSE](src/whatslab/retarget/dex/THIRD_PARTY_LICENSE)),
-[GeoRT](https://github.com/facebookresearch/GeoRT) (geometric hand retargeting, CC BY-NC 4.0 — the
-soft-prompt training code and model build on it; its `chamfer_distance` is vendored, see
-[THIRD_PARTY_LICENSE_GeoRT.txt](src/whatslab/retarget/geort/train/THIRD_PARTY_LICENSE_GeoRT.txt)),
 and [viser](https://github.com/nerfstudio-project/viser) (web 3D visualization).
 
 ## License

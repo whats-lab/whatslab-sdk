@@ -16,14 +16,14 @@
 
 ```python
 from whatslab.hand import HandModel
-m = HandModel("geort:orca_right", side="right")   # 기본 입력 = AirGloveReceiver
+m = HandModel("dex:orca", side="right")   # 기본 입력 = AirGloveReceiver
 m.start()
 q = m.get_q()          # {"right": {관절: rad}} — 추적이 끊긴 틱에는 {"right": {}}
 ```
 
 | 심볼 | 설명 |
 |---|---|
-| `HandModel(config="dex:orca", side="right", urdf_root=None, hand_source=None, hand_kwargs=None, **kwargs)` | 수신기 하나 + 손 리타게팅(`HandRetargeter`). `config` = `dex:<손>`(DexPilot) 또는 `geort:<설정>`(GeoRT). `hand_source` 를 안 주면 `AirGloveReceiver(**hand_kwargs)`(`receiver` extra 필요). 다른 수신기(예: `WebXRHandReceiver`)는 인스턴스로 넘긴다. 인스턴스와 `hand_kwargs` 를 같이 주면 `ValueError`. 남은 `kwargs` 는 `HandRetargeter` 로 간다. 실제 손 URDF 범위로 자르려면 `safety` 에 `SafetyFilter` 를 넣는다. |
+| `HandModel(config="dex:orca", side="right", urdf_root=None, hand_source=None, hand_kwargs=None, **kwargs)` | 수신기 하나 + 손 리타게팅(`HandRetargeter`). `config` = `dex:<손>`(DexPilot). `hand_source` 를 안 주면 `AirGloveReceiver(**hand_kwargs)`(`receiver` extra 필요). 다른 수신기(예: `WebXRHandReceiver`)는 인스턴스로 넘긴다. 인스턴스와 `hand_kwargs` 를 같이 주면 `ValueError`. 남은 `kwargs` 는 `HandRetargeter` 로 간다. 실제 손 URDF 범위로 자르려면 `safety` 에 `SafetyFilter` 를 넣는다. |
 | `HandModel.start()` / `stop()` | 수신기 시작/정지. |
 | `HandModel.get_q()` | 이번 틱 `{side: {관절: rad}}`. 추적이 끊기면 손 관절이 빠지고 엔진 상태(low-pass·warm start)를 한 번 비운다. `safety` 를 넣었으면 측정 dt 로 통과시킨다. |
 | `HandModel.safety` | `SafetyFilter`(또는 `step(q, dt)` 를 가진 객체). 기본 `None`. |
@@ -127,21 +127,18 @@ print(rx.url)                            # https://192.168.1.88:8443/
 from whatslab.retarget import HandRetargeter, DexEngine
 ```
 
-엔진은 둘이고 입력은 같다 — `HandPose.xr_joints` `(26, 8)`(OpenXR 26관절). `config` 의
-접두사로 고른다. 그 밖의 이름은 `ValueError`.
+입력은 `HandPose.xr_joints` `(26, 8)`(OpenXR 26관절)이다. 엔진은 `config` 의 접두사로 고른다 — 지금은
+`dex:` 하나이고, 그 밖의 이름은 `ValueError`.
 
 - **`dex:<이름>`** — DexPilot(손끝·손가락 사이 벡터 + 핀치 투영). dex-retargeting 0.5.0 의 최적화기를 numpy 로
   옮긴 자체 구현(`dex.optimizer`, MIT 고지는 `dex/THIRD_PARTY_LICENSE`)이라 torch 를 쓰지 않는다. 손목→손끝 벡터
   항을 가중합으로 더할 수 있다(아래 `retargeting` 키). URDF 만 있으면 되고 기구학은 `whatslab.kinematics`(numpy)라 pinocchio 가 필요 없다. SLSQP 는 scipy 의 것을 쓴다.
-- **`geort:<이름>`** — GeoRT 소프트 프롬프트 신경망(numpy 만). `configs/geort/<이름>.yaml` 또는 yaml 경로.
-  학습된 모델 npz 가 필요하다(아래 `whatslab.retarget.geort`). 모델의 손 좌우는 로봇 손 기준이다 —
-  오른손 모델(동봉 전부)은 왼손 사람 입력을 반전해 풀 수 있지만 왼손 로봇 손은 구동하지 못한다.
 
 | 심볼 | 설명 |
 |---|---|
-| `HandRetargeter(config="dex:orca", side="right", urdf_root=None, **kwargs)` | 두 엔진을 묶는 창구. 엔진(`DexEngine` / `GeortEngine`)은 `solve(xr_joints)` 계산만 하고, 공통 정책은 여기 한 곳에 있다: 추적이 없거나 엔진이 이번 프레임을 못 풀면(`solve` 가 `None`) 직전 명령 유지(못 푼 이유는 엔진의 `last_failure` 를 옮긴 `last_failure`, 연속 실패의 첫 번에 경고 로그, 엔진 `reset()`). 예외는 잡지 않는다 — 설정 오류·배열 모양 오류는 그대로 올라온다, 추적이 끊기는 순간 엔진 상태 초기화(`reset()`), 첫 입력 전 명령은 0 을 관절범위로 자른 값. `engine_name` = `"dex:"` / `"geort:"`. `HandPose.xr_valid` 가 거짓인 관절은 두 엔진 모두 쓰지 않는다(쓰는 관절이 무효면 그 프레임은 직전 명령 유지). `last_failure: Optional[str]` 은 지금 프레임 기준(풀었거나 추적이 없으면 `None`). `geort:<이름>` 은 동봉 `configs/geort/<이름>.yaml`(현재 디렉토리의 같은 이름 파일이 아니라), `.yaml` 로 끝나면 사용자 경로. `urdf_root` 는 dex 만 쓰고 geort 에서는 무시한다. 나머지 `kwargs` 는 엔진으로 간다. |
-| `Engine` | 엔진 Protocol(구조적 타이핑, 상속 없음) — `joint_names`, `joint_limits`, `solve(xr_joints) -> Optional[np.ndarray]`, `last_failure: Optional[str]`, `reset()`. `solve` 가 `None` 이면 "이번 프레임을 풀 수 없다"는 뜻이고 사람이 읽을 이유가 `last_failure` 에 있다(풀면 `None` 으로 돌아간다). 프레임 단위 실패에 예외를 쓰지 않는다. `DexEngine`·`GeortEngine` 이 만족한다. |
-| `engine_of(name)` | `"dex:"` / `"geort:"` 접두사. 아니면 `ValueError`. |
+| `HandRetargeter(config="dex:orca", side="right", urdf_root=None, **kwargs)` | 엔진을 감싸는 창구. 엔진(`DexEngine`)은 `solve(xr_joints)` 계산만 하고, 공통 정책은 여기 한 곳에 있다: 추적이 없거나 엔진이 이번 프레임을 못 풀면(`solve` 가 `None`) 직전 명령 유지(못 푼 이유는 엔진의 `last_failure` 를 옮긴 `last_failure`, 연속 실패의 첫 번에 경고 로그, 엔진 `reset()`). 예외는 잡지 않는다 — 설정 오류·배열 모양 오류는 그대로 올라온다, 추적이 끊기는 순간 엔진 상태 초기화(`reset()`), 첫 입력 전 명령은 0 을 관절범위로 자른 값. `engine_name` = `"dex:"`. `HandPose.xr_valid` 가 거짓인 관절은 엔진이 쓰지 않는다(쓰는 관절이 무효면 그 프레임은 직전 명령 유지). `last_failure: Optional[str]` 은 지금 프레임 기준(풀었거나 추적이 없으면 `None`). 나머지 `kwargs` 는 엔진으로 간다. |
+| `Engine` | 엔진 Protocol(구조적 타이핑, 상속 없음) — `joint_names`, `joint_limits`, `solve(xr_joints) -> Optional[np.ndarray]`, `last_failure: Optional[str]`, `reset()`. `solve` 가 `None` 이면 "이번 프레임을 풀 수 없다"는 뜻이고 사람이 읽을 이유가 `last_failure` 에 있다(풀면 `None` 으로 돌아간다). 프레임 단위 실패에 예외를 쓰지 않는다. `DexEngine` 이 만족한다. |
+| `engine_of(name)` | `"dex:"` 접두사. 아니면 `ValueError`. |
 | `DexEngine(config, side=None, urdf_root=None, max_evals=None, posture_prior=True, **overrides)` | OpenXR → 로봇 손 DexPilot + 자세 사전항(아래 `posture_prior`, config 에 있으면 기본으로 켠다. `posture_prior=False` 면 DexPilot 만). `config` = `configs/hands` 이름 / `dex:` 이름 / yaml 경로 / `DexHandConfig`. `side` 가 config 의 side 와 다르면 입력을 거울상(`mirror_xr_joints`)으로 바꿔 쓴다. `solve(xr_joints) -> q | None`(`joint_names` 순서, rad). 손바닥 프레임을 못 정하거나 키포인트가 유한하지 않거나 SLSQP 결과를 쓸 수 없으면 `None` 과 `last_failure`. `joint_names`, `joint_limits` `(n, 2)`, `robot_joint_names`(고정·mimic 관절 포함), `full_qpos(q)`(고정 관절 값 + URDF mimic 관절을 채운 전 관절), `human_keypoints(xr)`(MANO 21점, 로봇 루트 축. 손바닥 프레임을 못 정하면 `None`), `scaling_factor`, `optimizer`(`RetargetOptimizer`), `kinematics`(`whatslab.kinematics.Kinematics`, `link_offsets` 프레임 포함), `wrist_frame`·`tip_frames`(실제로 쓰는 손목·손끝 프레임 이름 — `link_offsets` 가 있으면 `<링크>_offset`), `robot_palm`(q=0 로봇 손바닥 프레임 3×3), `posture`(`PostureGuide` 또는 `None`), `posture_target(xr) -> (q̄, w) | None`(이번 프레임의 자세 목표·가중치), `set_posture_target(center, weight=None)`(프레임마다 바깥에서 q̄·w 를 준다 — 학습 모델용. `weight` 는 스칼라나 `(n,)`, 없으면 config 의 w. `center=None` 이면 해제하고 config 규칙으로 돌아간다), `reset()`. 손당 프레임 p50 약 0.7ms, p99 약 2.1ms(DG-5F-S, 사전항 켬, 동봉 max_evals 10, 한 코어 연속 실행). |
 | `DexHandConfig.load(name, side=None)` / `from_dict(d)` | `configs/hands/*.yaml` 로더(아래 키). `retargeting` 에 아래 표에 없는 키가 있으면 `ValueError`. |
 | `hand_config_names()` | 동봉 `configs/hands` 이름 목록. |
@@ -233,7 +230,7 @@ allegro·leap·ability·schunk·inspire·shadow 의 손목·손끝 링크(와 ab
 | `mano_to_root.rpy` | (선택) 위 자동 정렬 대신 고정 MANO → 루트 회전(xyz 오일러, rad). |
 | `link_offsets` | `{링크: [x, y, z]}` — 그 링크 프레임에서 오프셋만큼 옮긴 프레임 `<링크>_offset` 을 만들어 `wrist_link_name`·`finger_tip_link_names` 의 그 링크 대신 쓴다. 손끝 링크가 없는 URDF 는 말단 링크 + 메쉬 끝점 오프셋을, 원점이 손가락 뿌리 높이에 있는 손바닥(Allegro V5, LEAP V2 Adv)은 손목 오프셋을 준다. |
 | `fixed_joints` | `{관절: rad}` — 리타게팅에서 빼고 고정한다. ORCA 손목 관절은 손 리타게팅 대상이 아니라 0 으로 둔다. |
-| `couplings` | `{종속 관절: {source, multiplier: 1, offset: 0}}` — URDF 를 고치지 않고 관절 결합을 선언한다. URDF `<mimic>` 과 똑같이 처리한다: `q_종속 = multiplier·q_source + offset`, 결합의 결합은 구동 관절까지 따라가 합치고, 종속 관절은 `target_joint_names`(최적화 변수)에서 빠지며 `full_qpos`·`robot_joint_names` 에는 들어간다. URDF `<mimic>` 이 있는 관절은 항목에 `override_urdf: true` 를 줄 때만 덮어쓴다(업스트림 URDF 를 고치지 않고 mimic 오류를 보정; FK·최적화·`full_qpos`·GeoRT 학습 모두 덮어쓴 multiplier·offset 을 쓴다). 스키마 오류(모르는 키, `source` 없음, 자기 자신, 순환, `override_urdf` 가 bool 아님)는 로드 때, URDF 에 없는 관절·`override_urdf` 없이 URDF mimic 관절과 겹침·`override_urdf` 인데 URDF mimic 관절이 아님·URDF mimic 을 거치는 순환·`fixed_joints` 와 겹침은 `DexEngine` 생성 때 `ValueError`. IGRIS-C 는 구동 6축(엄지 회전·굽힘 + 네 손가락 middle)이고 distal 5축은 passive 라, 링크·텐던 연동으로 보고 middle 에 1:1 로 결합해 근사한다(실물 비율 미확인, ROBROS 확인 필요). 0 고정은 손끝 p95 73 mm 라 쓰지 않는다. `configs/geort_train` 도 같은 키를 받는다(종속 관절은 `fingers.joints` 에 적지 않는다). |
+| `couplings` | `{종속 관절: {source, multiplier: 1, offset: 0}}` — URDF 를 고치지 않고 관절 결합을 선언한다. URDF `<mimic>` 과 똑같이 처리한다: `q_종속 = multiplier·q_source + offset`, 결합의 결합은 구동 관절까지 따라가 합치고, 종속 관절은 `target_joint_names`(최적화 변수)에서 빠지며 `full_qpos`·`robot_joint_names` 에는 들어간다. URDF `<mimic>` 이 있는 관절은 항목에 `override_urdf: true` 를 줄 때만 덮어쓴다(업스트림 URDF 를 고치지 않고 mimic 오류를 보정; FK·최적화·`full_qpos` 모두 덮어쓴 multiplier·offset 을 쓴다). 스키마 오류(모르는 키, `source` 없음, 자기 자신, 순환, `override_urdf` 가 bool 아님)는 로드 때, URDF 에 없는 관절·`override_urdf` 없이 URDF mimic 관절과 겹침·`override_urdf` 인데 URDF mimic 관절이 아님·URDF mimic 을 거치는 순환·`fixed_joints` 와 겹침은 `DexEngine` 생성 때 `ValueError`. IGRIS-C 는 구동 6축(엄지 회전·굽힘 + 네 손가락 middle)이고 distal 5축은 passive 라, 링크·텐던 연동으로 보고 middle 에 1:1 로 결합해 근사한다(실물 비율 미확인, ROBROS 확인 필요). 0 고정은 손끝 p95 73 mm 라 쓰지 않는다. |
 | `joint_limits_deg` | `{관절 이름 glob: [lo, hi]}` — 최적화 한계를 덮어쓴다. DG-5F 손가락 PIP·DIP 는 URDF 가 ±90° 라 역방향으로 꺾는 해가 나와 −5..90° 로 자른다. |
 | `human_hand_length` | 사람 손목 → 중지 끝(m, 기본 0.19). `retargeting.scaling_factor` 가 없으면 로봇 같은 길이(q=0)를 이것으로 나눠 쓴다. |
 | `max_evals` | 틱당 SLSQP 반복 상한(scipy `maxiter`, 동봉값 10, 없으면 100). 반복마다 목적함수 평가가 1~2번이다. 지연 상한을 두려는 값이다 — 처음 동봉한 14개 config 에서 20 과 품질 지표(핀치 거리·오차, 뼈 각도, \|dq\| p95, 한계 비율)가 노이즈 안이고 실패가 없으면서 손당 p50 이 약 0.3 ms 줄어 10 으로 정했다. 값을 바꾸면 일부 프레임의 해가 크게 달라질 수 있다(비볼록 문제) — 바꾸면 벤치로 다시 확인한다. |
@@ -345,83 +342,6 @@ multiplier 1 로 따라가 엄지를 맞세우면 새끼 쪽 손바닥이 거꾸
 `weight` 0.015, `joint_weights` 엄지·새끼 `joint3` 0.02 로 조정했다(왼손은 거울상). 역행 2.6°, 드리프트 0.65°, 도약 4.5°,
 손끝 평균 13.2 mm·p95 34.1 mm. `abduction` 은 손끝·역행·드리프트 회귀 없이 벌림 변화폭을 줄여(중지 20.8 → 5.8°) 켰다.
 
-## whatslab.retarget.geort — GeoRT 소프트 프롬프트
-
-```python
-from whatslab.retarget import HandRetargeter
-retargeter = HandRetargeter("geort:orca_right", side="right")   # 직전 값 유지·초기화 포함
-
-from whatslab.retarget.geort import GeortEngine
-from whatslab.retarget import masked_keypoints
-engine = GeortEngine.from_config("orca_right", side="right")
-q = engine.solve(masked_keypoints(xr_joints, xr_valid))       # 계산만
-```
-
-GeoRT 소프트 프롬프트 모델(여러 손이 공유하는 신경망 + 손별 프롬프트·출력층)의 numpy 추론이다.
-학습은 아래 `whatslab.retarget.geort.train`. 지원하는 모델은 하나의 조합이다 — 모델 구조 `format = geort-prompt-v1`(MLP + 손별
-soft prompt), 손 입력 형식 `input_frame = openxr-wrist-kabsch-v2`(손목 원점 + Kabsch 정렬). 다른 값이면
-`ValueError`. 설정·모델 파일이 없으면 `FileNotFoundError` 가 그대로 올라온다.
-
-| 심볼 | 설명 |
-|---|---|
-| `GeortEngine.from_config(config, side="right", low_pass_alpha=None)` | 설정으로 엔진을 만든다. `config` = 동봉 설정 이름(`orca_right` → `configs/geort/orca_right.yaml`) 또는 `.yaml` 경로(`config_path`). `low_pass_alpha` 를 주면 설정값 대신 쓴다. |
-| `GeortEngine(model, side="right", low_pass_alpha=1.0)` | 26×8 → q (`solve`, 모델 학습 범위로 자름). 계산만 한다 — 직전 값 유지·추적 끊김 처리는 `HandRetargeter`. 모델 손과 반대쪽 입력은 좌우 반전해 푼다. 실제로 쓰는 21점의 위치가 유한하지 않거나(`masked_keypoints` 가 무효 관절을 NaN 으로 바꾼다 — palm·중수골은 안 쓴다) 손바닥 방향을 정할 수 없으면 `solve`·`keypoints` 가 `None` 을 돌려주고 `last_failure` 에 `[코드] 원인 — 조치` 문자열(`GEORT_INPUT_NON_FINITE` / `GEORT_SOLVE_FAILED`)을 둔다. `reset()`, `joint_names`, `joint_limits`. |
-| `read_config(config)` | 설정 YAML: `name`(모델 안 손 이름), `side`, `model`(생략 시 `$WHATSLAB_GEORT_MODEL` → 패키지 동봉 `retarget/geort/assets/geort_prompt.npz`), `low_pass_alpha`. 설정의 상대경로는 설정 파일 기준, 환경변수의 상대경로는 현재 디렉토리 기준. |
-| `load_prompt_model(path)` | npz → `PromptModel`(`embodiments`). 형식이 위 조합이 아니거나 배열 모양이 틀리면 `ValueError`. |
-| `preprocess` 모듈 | OpenXR 26 → MediaPipe 21 → `openxr-wrist-kabsch-v2` 입력 좌표계(`InputFrame`, `canonical_points`, `to_geort` …). |
-| `GeortConfigError` | `code`·`cause`·`remedy` 를 가진 `ValueError`(`GeortError`). 설정 내용 검사(필수 키·값 범위·모델 안 손 이름)에만 쓴다 — 프레임 입력 오류는 예외가 아니라 `last_failure`. |
-
-동봉 설정(`configs/geort/`): `orca_right`(ORCA v2 오른손 16축), `hx5_right`(ROBOTIS HX5-D20 오른손 20축). 관절 이름은
-dexhand-description URDF 와 같다(테스트로 확인). 모델에는 Allegro·DG-5F-S 프롬프트도 있지만 관절 이름이 아직
-dexhand-description 에 없는 URDF 기준이다.
-
-## whatslab.retarget.geort.train — GeoRT 소프트 프롬프트 학습 (`whatslab-sdk[train]`)
-
-비상업 전용. 학습 코드와 동봉 모델은 [facebookresearch/GeoRT](https://github.com/facebookresearch/GeoRT)
-(CC BY-NC 4.0)를 바탕으로 한다 — `chamfer.py` 는 GeoRT 의 `chamfer_distance` 를 옮긴 것이고 원문 라이선스와 출처는
-옆의 `THIRD_PARTY_LICENSE_GeoRT.txt` 에 있다. 추론 경로(`whatslab.retarget.geort`)는 이 모듈을 import 하지 않는다
-(torch 없이 동작, 테스트로 확인). torch·trimesh·dexhand-description 이 필요하다.
-
-사람 손 데이터는 SDK 에 없고 배포하지 않는다. `--human <npz>` 또는 `$WHATSLAB_GEORT_HUMAN` 으로 준다. 형식:
-`points`(N, 21, 3 — MediaPipe 21점, `openxr-wrist-kabsch-v2` 정규 좌표계, `canonical_points` 결과),
-`source`(N, 0/1 = Quest, 2 = EgoDemo; 학습 표본의 35 %를 Quest 에서 뽑는다), `template`(4, 3), `size`.
-
-```bash
-whatslab-geort-train check all                                   # 손 설정 검사(좌표축, 굽힘 방향, mimic 포함 FK)
-whatslab-geort-train data --hands all --human H.npz --out data.npz   # 사람 표본 40만 + 손별 FK·자세·충돌 점 (한 파일)
-whatslab-geort-train train --data data.npz --out s0.npz --human-only               # 0단계: 공유 몸통(사람 재구성)
-whatslab-geort-train train --data data.npz --out s1.npz --init s0.npz --freeze encoder   # 1단계: 모든 손 함께
-whatslab-geort-train train --data one.npz --out s2.npz --init s1.npz --freeze body      # 2단계: 고른 손의 프롬프트·출력층만
-whatslab-geort-train eval --model s2.npz --hands all --human H.npz  # 손끝 오차(mm, 평균·p95·손가락별)
-```
-
-- `data` 는 URDF·메시가 있는 곳에서, `train` 은 아무 GPU 호스트에서 돌린다(`data.npz` 하나와 `pip install '.[train]'` 만
-  있으면 된다, `--device cuda|cpu`). `train` 은 `geort-prompt-v1` npz 를 쓰고 SDK 로더로 numpy 출력과 torch 출력을
-  비교한다(1e-5 보다 크면 종료 코드 3). 학습 기록은 `<out>.log.json`, 하이퍼파라미터·시간·손별 scale 은 npz `meta_json`.
-- `--freeze body` 는 `--init` 모델의 몸통을 고정하고 `--data` 에 든 손의 프롬프트·출력층만 학습한다. `--init` 모델의 다른 손은
-  그대로 내보낸다(출력이 비트 단위로 같다, 테스트로 확인). `--freeze encoder` 는 인코더만 고정,
-  `--encoder-lr-scale` 은 인코더 학습률 배율.
-- 하이퍼파라미터 기본값 = 동봉 모델 값(8000 단계, 배치 2048, 폭 512, 손끝 1000, 엄지 손끝 ×3, 벌림 6 …,
-  `whatslab-geort-train train -h`). `--w-contrast` 를 주면 0단계에 soft-target InfoNCE(두 증강 관점, 사람 자세 거리로
-  정답 분포를 부드럽게)를 더한다(`--contrast-temperature`, `--contrast-sigma`, `--view-*`).
-
-손 학습 설정 `configs/geort_train/<이름>.yaml` (이름 = 모델 안 손 이름 = `configs/geort/<이름>.yaml` 의 `name`):
-
-| 키 | 뜻 |
-|---|---|
-| `name`, `urdf` | 손 이름(`…_right`), dexhand-description `get_share()`(또는 `$WHATSLAB_MODELS_ROOT`) 기준 URDF 경로 |
-| `wrist: {link, offset}` | 손목 링크와(선택) 그 링크 좌표의 실제 손목 중심 |
-| `palm: {index, middle, ring, shift}` | 손바닥 좌표계를 정하는 MCP 점(링크 이름 또는 `{link, offset}`). 셋 중 둘 이상. `middle` 이 없으면 index·ring 의 가운데, `ring` 이 없으면 middle 에 대해 index 를 뒤집은 점, `index` 가 없으면 그 반대. Z = 손목→중지 MCP, 가로 = 검지 MCP − 약지 MCP |
-| `fingers: [{name, link, offset, joints}]` | `name` = 따라갈 **사람 손가락**(thumb/index/middle/ring/little, thumb·middle 필수). `link`+`offset` = 손끝 점, `joints` = 그 손가락의 구동 관절(몸쪽→끝). mimic 관절은 적지 않는다 — URDF mimic(여러 단계도)대로 FK 에 들어가고 SDK 출력은 구동 관절뿐이다. 적지 않은 다른 관절은 0 에 고정 |
-| `limits_deg` | 관절 한계(도). URDF 한계와 교집합 |
-| `couplings` | (선택) hand config 와 같은 `{종속 관절: {source, multiplier, offset, override_urdf}}` — URDF mimic 처럼 FK 에 들어간다(`override_urdf: true` 면 URDF mimic 을 덮어쓴다). 종속 관절은 `fingers.joints` 에 적지 않는다(IGRIS-C distal ← middle 1:1) |
-| `posture` | `{관절: {사람 각: 배율}}` 자세 사전 목표. 사람 각 = `thumb.mcp/ip`, `<손가락>.mcp/pip/dip`, `+` 접미사는 양수 부분만 |
-| `collision` | `{margin_mm, pairs: [[[링크…], [링크…]], …]}` 엄지와 손바닥·검지·중지 사이 여유(메시 표면 점) |
-| `scale`, `tip_scale`, `abd_scale` | (선택) 사람→로봇 크기(기본: q=0 로봇 중지 길이 / 사람 중지 길이 p95), 손별 손끝·벌림 손실 배율(벌림 관절이 없는 커플링 손은 `abd_scale: 0`) |
-
-손가락이 4개면 thumb·index·middle·ring 에 매핑하고 사람 새끼손가락은 쓰지 않는다. 사람 손 모양 4·5손가락 손만
-지원한다.
-
 ## whatslab.core — 계약(타입 + Protocol), 의존성 0
 
 공유 상수는 `whatslab.core.constants` 가 단일 출처다 — `SIDES`, `FINGER_COUNT`, OpenXR 26관절
@@ -470,4 +390,4 @@ whatslab-geort-train eval --model s2.npz --hands all --human H.npz  # 손끝 오
 ## whatslab.paths — 자산 경로 해석
 
 - `models_root()` — URDF/메쉬 루트. `WHATSLAB_MODELS_ROOT` > `dexhand_description` 패키지 share(lazy import).
-- `configs_root()` — 손 리타게팅 설정(`configs/hands`, `configs/geort`) 루트. `WHATSLAB_CONFIGS_ROOT` > 동봉 `whatslab/configs`.
+- `configs_root()` — 손 리타게팅 설정(`configs/hands`) 루트. `WHATSLAB_CONFIGS_ROOT` > 동봉 `whatslab/configs`.

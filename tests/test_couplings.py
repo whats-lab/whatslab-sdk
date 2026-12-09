@@ -1,5 +1,4 @@
 import dataclasses
-import xml.etree.ElementTree as ET
 
 import numpy as np
 import pytest
@@ -8,14 +7,6 @@ from test_hand_dex import _fd_check, _require_urdf, synthetic_right_hand
 from whatslab.kinematics import Kinematics, coupling_overrides, parse_couplings
 from whatslab.paths import models_root
 from whatslab.retarget.dex import DexEngine, DexHandConfig
-from whatslab.retarget.geort.train.hand import (
-    HandKinematics,
-    coupled,
-    read_hand,
-    read_joints,
-    urdf_path,
-    urdf_tips,
-)
 
 CHAIN = """<robot name="c">
   <link name="base"/><link name="a"/><link name="b"/><link name="c"/><link name="tip"/>
@@ -107,18 +98,6 @@ def test_override_urdf_coupling_matches_patched_urdf():
         assert np.array_equal(a, b)
 
 
-def _chain_joints(mimic2):
-    return read_joints(ET.fromstring(CHAIN.format(mimic2=mimic2, mimic3=MIMIC3)))
-
-
-def test_geort_train_coupled_honours_override():
-    joints = _chain_joints(MIMIC2)
-    with pytest.raises(ValueError, match="URDF mimic"):
-        coupled(joints, parse_couplings(OVERRIDE))
-    out = coupled(joints, parse_couplings(OVERRIDE), coupling_overrides(OVERRIDE))
-    assert [j.mimic for j in out] == [j.mimic for j in _chain_joints(PATCHED2)]
-
-
 def test_schunk_left_override_matches_patched_urdf_and_mirrors_right():
     left, right = _require_urdf("schunk_left"), _require_urdf("schunk_right")
     path = f"{models_root()}/{left.urdf}"
@@ -190,19 +169,6 @@ def test_igris_c_distal_follows_middle(side):
     assert all("distal" in n and "middle" in src for n, (src, _, _) in cfg.couplings.items())
     full = dict(zip(eng.robot_joint_names, eng.full_qpos(eng.joint_limits.mean(1))))
     assert all(full[n] == full[src] for n, (src, _, _) in cfg.couplings.items())
-
-
-def test_geort_train_couplings_follow_source():
-    _require_urdf("igris_c_right")
-    cfg = read_hand("igris_c_right")
-    kin = HandKinematics(cfg, urdf_path(cfg))
-    assert len(kin.joint_order) == 6
-    q = (kin.lower + kin.upper) / 2
-    assert np.abs(kin.tips(q[None])[0] - urdf_tips(kin, q)).max() < 1e-12
-    bad = {**cfg, "fingers": [{**f, "joints": [*f["joints"], *(
-        ["r_4_joint_index_distal"] if f["name"] == "index" else [])]} for f in cfg["fingers"]]}
-    with pytest.raises(ValueError, match="종속 관절"):
-        HandKinematics(bad, urdf_path(cfg))
 
 
 def test_coupling_keys_load_from_dict():

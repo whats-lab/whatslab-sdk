@@ -10,7 +10,6 @@ _LAZY = {
     "hand_config_names": ".dex",
     "mirror_xr_joints": ".dex",
     "xr_to_mano": ".dex",
-    "GeortEngine": ".geort",
 }
 
 __all__ = sorted(n for n, m in _LAZY.items() if m != ".dex")

@@ -34,10 +34,8 @@ SDK 는 손목 기준 손 관절을 주고, 손목 자세는 사용하는 쪽이
 
 - 모든 입력이 같은 손 형식: OpenXR 26관절(`HandPose.xr_joints`). AirGlove(Spine 경유)와 Quest
   핸드트래킹(헤드셋 브라우저 WebXR) 모두 이 형식으로 들어옵니다.
-- 리타게팅 엔진 두 가지
-  - DexPilot 벡터 리타게팅([dex-retargeting](https://github.com/dexsuite/dex-retargeting) 의 numpy 이식,
-    torch 없음) + 사람 손 관절각으로 매 프레임 정하는 자세 사전항(`posture_prior`, 기본 켬) — 손당 프레임 1~2ms, URDF 가 있는 로봇 손이면 어느 것이든
-  - **GeoRT 소프트 프롬프트** 신경망 — numpy 순전파 한 번(약 0.2ms), 학습 모델 하나를 여러 로봇 손이 공유
+- DexPilot 벡터 리타게팅([dex-retargeting](https://github.com/dexsuite/dex-retargeting) 의 numpy 이식,
+  torch 없음) + 사람 손 관절각으로 매 프레임 정하는 자세 사전항(`posture_prior`, 기본 켬) — 손당 프레임 1~2ms, URDF 가 있는 로봇 손이면 어느 것이든
 - 출력은 `{side: {관절 이름: rad}}` 로 바로 발행할 수 있고, 선택으로 `SafetyFilter` 가 위치·속도를 제한합니다.
 - 순수 Python, ROS 의존 없음. 의존 방향이 한쪽으로 정해져 있습니다
   (`receiver → core`, `retarget → core`, `hand → core·receiver·retarget`).
@@ -116,25 +114,7 @@ SDK 는 손목 기준 손 관절을 주고, 손목 자세는 사용하는 쪽이
 | RobotEra XHAND1 Pro U | `dex:robotera_xhand1_pro_u` | `robotera_xhand1_pro_u_{left,right}.yaml` | 손가락 5개, 구동 20축 |
 | AgiBot OmniHand 2025 | `dex:agibot_omnihand_2025` | `agibot_omnihand_2025_{left,right}.yaml` | 손가락 5개, 구동 10축; mimic 6 |
 
-**GeoRT 소프트 프롬프트** — `geort:<이름>`. `<이름>` 은 `configs/geort/` 의 파일입니다(`.yaml` 로 끝나는
-경로도 됩니다). 학습된 모델이 패키지에 들어 있고(`retarget/geort/assets/geort_prompt.npz`, 약 5MB),
-모델 파일은 설정의 `model:` → `$WHATSLAB_GEORT_MODEL` → 동봉 파일 순서로 찾습니다. 모델은 오른손용이고
-왼손은 거울상으로 씁니다.
-
-두 설정 형식의 키 설명은 [API.md](docs/API.md) 에 있습니다.
-
-| 손 | 엔진 이름 | `dexhand-description` URDF |
-|---|---|---|
-| ORCA Hand v2 (오른손) | `geort:orca_right` | `orca_hand_v2/orca_hand_v2_right.urdf` |
-| ROBOTIS HX5-D20 (오른손) | `geort:hx5_right` | `robotis_hx5_d20/urdf/hx5_d20_right.urdf` |
-
-모델에는 Allegro·DG-5F-S 프롬프트도 들어 있지만, 아직 dexhand-description 에 없는 URDF 를 기준으로
-학습했습니다.
-
-학습: `whatslab-geort-train`(`pip install '.[train]'`)이 `configs/geort_train/<손>.yaml`(5·4손가락 오른손 42개)로
-학습 데이터를 만들고 아무 GPU 호스트에서 학습·내보내기를 합니다([API.md](docs/API.md)). 학습 코드와 동봉 모델은
-[facebookresearch/GeoRT](https://github.com/facebookresearch/GeoRT)(CC BY-NC 4.0)를 바탕으로 하며 **비상업 용도로만**
-쓸 수 있습니다. 사람 손 동작 데이터는 포함하지 않습니다.
+설정 키 설명은 [API.md](docs/API.md) 에 있습니다.
 
 ## 설치
 
@@ -153,15 +133,14 @@ pip install -e '.[all]'   # 개발용 editable
 | `webxr` | `websockets`, `cryptography` | Quest 핸드트래킹(헤드셋 브라우저) 입력 |
 | `hand` | `dexhand-description` | DexPilot 엔진(URDF 자산) |
 | `viz` | `viser`, `trimesh`, `pycollada` | 로봇 손 시각화 |
-| `train` | `torch`, `trimesh`, `dexhand-description` | GeoRT 모델 학습(`whatslab-geort-train`) |
 
-GeoRT 추론(`geort:`)은 numpy 만 있으면 됩니다. DexPilot 엔진은 dex-retargeting 최적화기를 numpy 로 옮긴
+DexPilot 엔진은 dex-retargeting 최적화기를 numpy 로 옮긴
 자체 구현이고 URDF 기구학도 numpy 자체 구현(`whatslab.kinematics`)이라 torch·dex-retargeting·pinocchio 가 필요 없습니다.
 numpy·scipy·pyyaml 만 쓰는 순수 파이썬이라 Python 3.10–3.14 와 Pyodide 에서 돕니다. `pin` 은 `dev` 의존성으로만 남아
 설치돼 있으면 테스트가 기구학을 pinocchio 와 대조합니다.
 SLSQP 는 기본 의존성인 scipy 의 것을 씁니다. numpy 상한은 두지 않습니다. URDF·메쉬는 별도 패키지
 [`dexhand-description`](https://github.com/whats-lab/dexterous-hand-urdf)(`hand` extra 가 설치)에서 오고,
-다른 자산 폴더를 쓰려면 `WHATSLAB_MODELS_ROOT` 를 지정합니다. 기구학은 URDF 만 쓰고, `viz` 와 GeoRT 학습은
+다른 자산 폴더를 쓰려면 `WHATSLAB_MODELS_ROOT` 를 지정합니다. 기구학은 URDF 만 쓰고, `viz` 는
 손의 원본 메쉬를 처음 한 번 사용자 캐시로 받습니다(오프라인 전에 `dexhand-fetch <hand>` 로 미리 받아 둘 수 있음).
 
 ## 호환성
@@ -189,7 +168,7 @@ Spine 은 PC 당 클라이언트 하나(UDP 4040)에만 보내므로 Spine PC �
 ```python
 from whatslab.hand import HandModel
 
-m = HandModel("geort:orca_right", side="right")   # AirGlove → ORCA 오른손
+m = HandModel("dex:orca", side="right")   # AirGlove → ORCA 오른손
 m.start()
 
 while True:
@@ -210,14 +189,13 @@ m = HandModel("dex:orca", hand_source=WebXRHandReceiver())   # 출력되는 http
 from whatslab.core.types import HandPose, InputSample
 from whatslab.retarget import HandRetargeter
 
-r = HandRetargeter("geort:orca_right", side="right")
+r = HandRetargeter("dex:orca", side="right")
 cmd = r.compute(InputSample(hand=HandPose(xr_joints=xr, tracked=True)))   # xr: (26, 8) OpenXR 관절
 cmd.joint_names, cmd.joint_angles
 ```
 
-`HandRetargeter` 는 접두어로 엔진을 고르고(`dex:` → `DexEngine`, `geort:` → `GeortEngine`), 추적이 끊기면
-엔진을 초기화하고, 풀 수 없는 입력이 오면 직전 명령을 유지합니다. 계산만 필요하면 두 엔진의
-`solve(xr_joints)` 를 바로 써도 됩니다.
+`HandRetargeter` 는 접두어로 엔진을 고르고(`dex:` → `DexEngine`), 추적이 끊기면 엔진을 초기화하고,
+풀 수 없는 입력이 오면 직전 명령을 유지합니다. 계산만 필요하면 `DexEngine.solve(xr_joints)` 를 바로 써도 됩니다.
 
 ## 패키지 구성
 
@@ -229,20 +207,18 @@ whatslab/
 │   └── webxr/        WebXRHandReceiver, websockets 서버, TLS 인증서, 헤드셋 페이지
 ├── retarget/
 │   ├── retargeter.py HandRetargeter, Engine Protocol
-│   ├── dex/          engine.py DexEngine (DexPilot) · preprocess.py OpenXR → MANO, 손바닥 좌표계, 거울상
-│   └── geort/        engine.py GeortEngine · preprocess.py Kabsch 입력 좌표계 · prompt.py 모델 · 동봉 npz
-│       └── train/    학습 CLI (torch, 추론은 import 안 함) · GeoRT chamfer + 라이선스
+│   └── dex/          engine.py DexEngine (DexPilot) · preprocess.py OpenXR → MANO, 손바닥 좌표계, 거울상
 ├── hand.py           HandModel: 수신 → 리타게팅 → (선택) SafetyFilter
 ├── safety.py         SafetyFilter
 ├── viz/              HandViz, URDFScene (viser)
 ├── paths.py          configs·models 경로
-└── configs/          hands/ (DexPilot, 85개), geort/ (2개), geort_train/ (42개)
+└── configs/          hands/ (DexPilot, 85개)
 ```
 
 ## 예제와 도구
 
 ```bash
-python examples/airglove_hand.py --config geort:orca_right               # 글러브 → 로봇 손, q 출력
+python examples/airglove_hand.py --config dex:orca                       # 글러브 → 로봇 손, q 출력
 python examples/airglove_hand.py --config dex:orca --viz                 # viser 로 로봇 손 보기
 python tools/bench_hand_retarget.py --help                               # 리타게팅 품질 지표
 ```
@@ -272,8 +248,6 @@ whatslab 은 훌륭한 오픈소스 위에 만들었습니다:
 [Pinocchio](https://github.com/stack-of-tasks/pinocchio)(테스트의 기준 기구학),
 [dex-retargeting](https://github.com/dexsuite/dex-retargeting)(DexPilot 손 리타게팅, MIT — DexPilot 엔진의
 최적화기는 이것을 numpy 로 옮긴 것이다. [THIRD_PARTY_LICENSE](src/whatslab/retarget/dex/THIRD_PARTY_LICENSE) 참고),
-[GeoRT](https://github.com/facebookresearch/GeoRT)(기하 기반 손 리타게팅, CC BY-NC 4.0 — 소프트 프롬프트 학습 코드·모델의 바탕,
-`chamfer_distance` 를 옮겨 왔다. [THIRD_PARTY_LICENSE_GeoRT.txt](src/whatslab/retarget/geort/train/THIRD_PARTY_LICENSE_GeoRT.txt) 참고),
 [viser](https://github.com/nerfstudio-project/viser)(웹 3D 시각화).
 
 ## 라이선스

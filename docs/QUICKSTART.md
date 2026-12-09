@@ -30,7 +30,6 @@ $PY -m pytest -q
 ```
 
 실패 없이 끝나면 정상이다. skip 은 선택 의존성(일부 URDF 등)이 없어서 나는 것이다.
-GeoRT 엔진(`geort:`)만 쓸 거면 `.[receiver,viz]`(Quest 맨손도 쓰면 `,webxr`)로 충분하다.
 
 ---
 
@@ -40,8 +39,6 @@ Spine 3.0.0 을 켜고 글러브를 연결한 뒤:
 
 ```bash
 $PY examples/airglove_hand.py --config dex:orca --viz
-$PY examples/airglove_hand.py --config geort:orca_right --viz \
-    --viz-urdf "$($PY -c 'from whatslab.paths import models_root; print(models_root())')/orca_hand_v2/orca_hand_v2_right.urdf"
 ```
 
 PC 브라우저로 `http://localhost:8080` 을 열면 로봇 손이 보인다. 터미널 로그로 상태를 본다.
@@ -52,8 +49,7 @@ PC 브라우저로 `http://localhost:8080` 을 열면 로봇 손이 보인다. �
 | `[정지] 글러브는 붙었지만 손이 안 움직인다` | 받고는 있는데 값이 그대로다 — Spine 화면에서 손이 움직이는지 본다 |
 | `[추적] \|dq\|max …` | 정상 |
 
-엔진 고르는 법: GeoRT(`geort:orca_right`, `geort:hx5_right`)는 numpy 만 쓰고 빠르다. 그 밖의 손은
-DexPilot(`dex:<손>`, README 「지원하는 손」).
+다른 손은 `--config dex:<손>` 으로 고른다(README 「지원하는 손」).
 
 ---
 
@@ -85,7 +81,7 @@ HTTPS 인증서는 수신기가 시작할 때 `~/.cache/whatslab/webxr/` 에 알
 ```python
 from whatslab.safety import SafetyFilter, load_limits_from_urdf
 
-m = HandModel("geort:orca_right")
+m = HandModel("dex:orca")
 limits = load_limits_from_urdf(open(urdf_path).read())
 m.safety = SafetyFilter(limits, dt=1 / 60)   # 선택: 위치·속도 제한(dt 는 측정값이 없을 때 쓰는 기본 주기)
 m.start()
@@ -122,8 +118,3 @@ while True:
 
 「VR 시작」을 눌렀는지, 컨트롤러를 내려놓았는지 확인한다. 헤드셋을 벗었다 쓰면 세션이 끊기지만 재연결은
 자동이다 — 페이지를 새로고침할 필요는 없다.
-
-### 왼손 글러브인데 오른손 관절이 나온다
-
-GeoRT 모델은 오른손용이라 왼손 입력을 거울상으로 풀어 **오른손 로봇 관절**을 낸다(정상). 왼손 로봇 손은
-`dex:<손>` 엔진을 쓴다.
