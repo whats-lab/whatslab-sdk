@@ -1,5 +1,4 @@
 graft src/whatslab/configs
-graft src/whatslab/retarget/geort/assets
 include README.md
 include src/whatslab/retarget/dex/THIRD_PARTY_LICENSE
 global-exclude __pycache__ *.py[cod]

@@ -356,6 +356,7 @@ def test_mirrored_dex_tolerates_zero_quaternion_on_invalid_joint():
 
 def test_dex_engine_satisfies_engine_protocol():
     assert isinstance(DexEngine("orca_right"), Engine)
+    assert not isinstance(object(), Engine)
 
 
 UPSTREAM_FIXTURE = os.path.join(os.path.dirname(__file__), "data", "dex_upstream_0_5_0.npz")

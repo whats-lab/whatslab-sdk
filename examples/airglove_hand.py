@@ -8,7 +8,6 @@ import time
 import numpy as np
 
 from whatslab.hand import HandModel
-from whatslab.retarget.retargeter import DEX_PREFIX
 
 
 def main():
@@ -16,8 +15,7 @@ def main():
     ap.add_argument(
         "--config",
         default="dex:orca",
-        help="손 리타게팅 — dex:<configs/hands 이름> (DexPilot) 또는"
-        " geort:<configs/geort 이름> (GeoRT 소프트 프롬프트, 예 geort:orca_right)",
+        help="손 리타게팅 — dex:<configs/hands 이름> (DexPilot)",
     )
     ap.add_argument("--side", default="right", choices=["left", "right"])
     ap.add_argument(
@@ -27,30 +25,20 @@ def main():
     )
     ap.add_argument("--rate", type=float, default=30.0, help="처리/출력 주기 (Hz)")
     ap.add_argument("--viz", action="store_true", help="viser 로봇 손 URDF 메쉬")
-    ap.add_argument(
-        "--viz-urdf",
-        default=None,
-        help="geort 엔진 viz 용 로봇 손 URDF (dex 는 설정의 URDF 를 쓴다)",
-    )
     args = ap.parse_args()
 
     src = args.urdf_root or "(패키지 내장 URDF)"
     print(f"[setup] config={args.config} side={args.side} models={src}", flush=True)
-    dex = args.config.startswith(DEX_PREFIX)
-    m = HandModel(
-        config=args.config, side=args.side, urdf_root=args.urdf_root if dex else None
-    )
+    m = HandModel(config=args.config, side=args.side, urdf_root=args.urdf_root)
     ctrl = m.retarget
 
     viz_robot = None
     if args.viz:
         from whatslab.viz import HandViz
 
-        urdf = ctrl.engine.urdf_path if dex else args.viz_urdf
-        if urdf is None:
-            raise SystemExit("geort 엔진 viz 는 --viz-urdf 가 필요하다")
-        names = ctrl.engine.robot_joint_names if dex else ctrl.joint_names
-        viz_robot = HandViz(urdf, names, root_path="/robot_hand")
+        viz_robot = HandViz(
+            ctrl.engine.urdf_path, ctrl.engine.robot_joint_names, root_path="/robot_hand"
+        )
         viz_robot.start()
         print("[viz] 로봇 손 (메쉬 %s)" % ("O" if viz_robot.mesh_mode else "X"), flush=True)
 
@@ -71,7 +59,7 @@ def main():
                 dq_max = max(dq_max, float(np.abs(qv - q_prev).max()))
             q_prev = qv
         if viz_robot is not None and tracked:
-            viz_robot.update(ctrl.engine.full_qpos(qv) if dex else qv)
+            viz_robot.update(ctrl.engine.full_qpos(qv))
         if now - last_log > 0.2:
             last_log = now
             if not tracked:

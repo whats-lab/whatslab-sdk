@@ -35,7 +35,7 @@ receiver, retarget ← hand.py
 - Every input arrives as an OpenXR 26-joint `(26, 8)` array (`HandPose.xr_joints`, wrist-relative).
   A new input device converts to this format.
 - Heavy optional dependencies (viser, trimesh) are imported only by the modules
-  that use them. The GeoRT path of `whatslab.retarget` must import with numpy alone.
+  that use them.
 
 ### Retargeting engines
 
@@ -44,7 +44,7 @@ in `retarget/retargeter.py` (structural, no base class); a test checks each engi
 
 | An engine provides | `HandRetargeter` handles |
 |---|---|
-| `solve(xr_joints) -> q`, `joint_names`, `joint_limits`, `reset()` | picking the engine from the prefix (`dex:`, `geort:`) |
+| `solve(xr_joints) -> q`, `joint_names`, `joint_limits`, `reset()` | picking the engine from the prefix (`dex:`) |
 | returns `None` from `solve` for a frame it cannot solve and puts the reason in `last_failure` | `reset()` on tracking loss; holding the last command when `solve` returns `None` |
 
 Each engine keeps its own input preprocessing in `<engine>/preprocess.py` (OpenXR 26 joints → that

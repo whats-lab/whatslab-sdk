@@ -10,8 +10,7 @@ from whatslab.core.types import HandCommand, HandPose, InputSample
 _log = logging.getLogger(__name__)
 
 DEX_PREFIX = "dex:"
-GEORT_PREFIX = "geort:"
-ENGINES = (DEX_PREFIX, GEORT_PREFIX)
+ENGINES = (DEX_PREFIX,)
 
 
 @runtime_checkable
@@ -37,7 +36,7 @@ def engine_of(config) -> str:
             if config.startswith(prefix) and len(config) > len(prefix):
                 return prefix
     raise ValueError(
-        "손 리타게팅 이름은 dex:<손> (DexPilot) 또는 geort:<설정> (GeoRT) — "
+        "손 리타게팅 이름은 dex:<손> (DexPilot) — "
         f"받은 값 {config!r}"
     )
 
@@ -53,14 +52,9 @@ class HandRetargeter:
     ):
         self.engine_name = engine_of(config)
         name = config[len(self.engine_name):]
-        if self.engine_name == DEX_PREFIX:
-            from .dex import DexEngine
+        from .dex import DexEngine
 
-            self._engine: Engine = DexEngine(name, side=side, urdf_root=urdf_root, **kwargs)
-        else:
-            from .geort import GeortEngine
-
-            self._engine = GeortEngine.from_config(name, side=side, **kwargs)
+        self._engine: Engine = DexEngine(name, side=side, urdf_root=urdf_root, **kwargs)
         lim = self._engine.joint_limits
         self._last = np.clip(np.zeros(len(self._engine.joint_names)), lim[:, 0], lim[:, 1])
         self._tracking = False

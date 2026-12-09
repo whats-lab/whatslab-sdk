@@ -8,12 +8,11 @@ from whatslab.core.types import HandPose, InputSample
 from whatslab.retarget.retargeter import HandRetargeter, engine_of
 
 
-@pytest.mark.parametrize("name,engine", [("dex:orca", "dex:"), ("geort:orca_right", "geort:")])
-def test_engine_prefix(name, engine):
-    assert engine_of(name) == engine
+def test_engine_prefix():
+    assert engine_of("dex:orca") == "dex:"
 
 
-@pytest.mark.parametrize("name", ["orca_hand", "dex:", "geort:", "", None, "uni:orca"])
+@pytest.mark.parametrize("name", ["orca_hand", "dex:", "geort:orca_right", "", None, "uni:orca"])
 def test_unknown_engine_rejected(name):
     with pytest.raises(ValueError):
         engine_of(name)
@@ -36,15 +35,6 @@ def test_retarget_package_import_is_light(fresh_retarget):
     assert "whatslab.retarget.dex" not in sys.modules
 
 
-def _geort_model_or_skip():
-    import os
-
-    from whatslab.retarget.geort.engine import DEFAULT_MODEL, MODEL_ENV
-    path = os.path.expanduser(os.environ.get(MODEL_ENV) or DEFAULT_MODEL)
-    if not os.path.isfile(path):
-        pytest.skip("GeoRT 모델 없음")
-
-
 def _hand():
     j = np.zeros((26, 8))
     j[:, 3] = 1.0
@@ -53,22 +43,6 @@ def _hand():
             j[root + k, 4:7] = [x, 0.0, -0.03 - 0.025 * k]
     j[1, 4:7] = 0.0
     return j
-
-
-def test_geort_through_retargeter():
-    _geort_model_or_skip()
-    ctrl = HandRetargeter("geort:orca_right", side="right")
-    assert len(ctrl.joint_names) == 16
-    cmd = ctrl.compute(InputSample(hand=HandPose(xr_joints=_hand(), tracked=True), tracked=True))
-    assert cmd.joint_angles.shape == (16,) and np.all(np.isfinite(cmd.joint_angles))
-    held = ctrl.compute(InputSample(hand=HandPose(tracked=False)))
-    assert np.array_equal(held.joint_angles, cmd.joint_angles)
-
-
-def test_geort_ignores_urdf_root():
-    _geort_model_or_skip()
-    ctrl = HandRetargeter("geort:orca_right", side="right", urdf_root="/tmp")
-    assert len(ctrl.joint_names) == 16
 
 
 def test_dex_preprocess_import_is_light(fresh_retarget):
@@ -94,26 +68,17 @@ class _Source:
 
 
 def test_safety_does_not_hide_tracking_loss():
-    _geort_model_or_skip()
     from whatslab.hand import HandModel
     from whatslab.safety import JointLimit, SafetyFilter
 
     src = _Source()
-    m = HandModel("geort:orca_right", side="right", hand_source=src)
+    m = HandModel("dex:orca", side="right", hand_source=src)
     lim = m.retarget.engine.joint_limits
     m.safety = SafetyFilter({n: JointLimit(lo, hi, float("inf"))
                              for n, (lo, hi) in zip(m.retarget.joint_names, lim)}, dt=0.01)
-    assert len(m.get_q()["right"]) == 16
+    assert len(m.get_q()["right"]) == len(m.retarget.joint_names)
     src.tracked = False
     assert m.get_q() == {"right": {}}
-
-
-def test_geort_engine_satisfies_engine_protocol():
-    _geort_model_or_skip()
-    from whatslab.retarget import Engine, GeortEngine
-
-    assert isinstance(GeortEngine.from_config("orca_right"), Engine)
-    assert not isinstance(object(), Engine)
 
 
 class _FlakyEngine:
